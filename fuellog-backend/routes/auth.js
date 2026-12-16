@@ -1,303 +1,242 @@
 // ============================================================
 //  FuelLog Backend — routes/auth.js
-//  Handles: Signup, Email Verification, Login
 // ============================================================
 
-const express      = require('express');
-const router       = express.Router();
-const bcrypt       = require('bcrypt');
-const jwt          = require('jsonwebtoken');
-const nodemailer   = require('nodemailer');
+const express        = require('express');
+const router         = express.Router();
+const bcrypt         = require('bcrypt');
+const jwt            = require('jsonwebtoken');
+const nodemailer     = require('nodemailer');
 const { v4: uuidv4 } = require('uuid');
+const { logError }   = require('../middleware/errorLogger');
+const { logAudit }   = require('../middleware/auditLogger');
 
 
-// ── Gmail Transporter Setup ──────────────────────────────────
+// ── Gmail Transporter ────────────────────────────────────────
 const transporter = nodemailer.createTransport({
   service: 'gmail',
-  auth: {
-    user: process.env.GMAIL_USER,
-    pass: process.env.GMAIL_APP_PASSWORD,
-  },
+  auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
 });
 
-
-// ── Helper: Send Verification Email ─────────────────────────
 async function sendVerificationEmail(email, token) {
   const verifyUrl = `${process.env.FRONTEND_URL}/verify?token=${token}`;
-
-  const mailOptions = {
-    from:    `"FuelLog" <${process.env.GMAIL_USER}>`,
-    to:      email,
+  await transporter.sendMail({
+    from: `"FuelLog" <${process.env.GMAIL_USER}>`,
+    to: email,
     subject: 'FuelLog — Verify Your Email Address',
-    html: `
-      <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 32px; background: #f9f9f9; border-radius: 12px;">
-        <h2 style="color: #f0a500; margin-bottom: 8px;">⛽ FuelLog</h2>
-        <h3 style="color: #1a1d2e;">Verify Your Email Address</h3>
-        <p style="color: #5a6080; line-height: 1.6;">
-          Thank you for signing up! Please click the button below to verify 
-          your email address and activate your FuelLog account.
-        </p>
-        <a href="${verifyUrl}" 
-           style="display: inline-block; margin: 24px 0; padding: 12px 28px; 
-                  background: #f0a500; color: #000; font-weight: bold; 
-                  text-decoration: none; border-radius: 8px; font-size: 16px;">
-          ✅ Verify My Email
-        </a>
-        <p style="color: #9ca3c0; font-size: 13px;">
-          Or copy and paste this link into your browser:<br/>
-          <a href="${verifyUrl}" style="color: #f0a500;">${verifyUrl}</a>
-        </p>
-        <hr style="border: none; border-top: 1px solid #dde0eb; margin: 24px 0;" />
-        <p style="color: #9ca3c0; font-size: 12px;">
-          If you did not create a FuelLog account, please ignore this email.<br/>
-          This link will remain active until your account is verified.
-        </p>
-      </div>
-    `,
-  };
+    html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px;background:#f9f9f9;border-radius:12px;">
+      <h2 style="color:#f0a500;">⛽ FuelLog</h2>
+      <h3 style="color:#1a1d2e;">Verify Your Email Address</h3>
+      <p style="color:#5a6080;line-height:1.6;">Thank you for signing up! Click the button below to verify your email.</p>
+      <a href="${verifyUrl}" style="display:inline-block;margin:24px 0;padding:12px 28px;background:#f0a500;color:#000;font-weight:bold;text-decoration:none;border-radius:8px;font-size:16px;">✅ Verify My Email</a>
+      <p style="color:#9ca3c0;font-size:12px;">If you did not sign up for FuelLog, you can ignore this email.</p>
+    </div>`,
+  });
+}
 
-  await transporter.sendMail(mailOptions);
+async function sendPasswordResetEmail(email, token) {
+  const resetUrl = `${process.env.FRONTEND_URL}/?reset=${token}`;
+  await transporter.sendMail({
+    from: `"FuelLog" <${process.env.GMAIL_USER}>`,
+    to: email,
+    subject: 'FuelLog — Reset Your Password',
+    html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px;background:#f9f9f9;border-radius:12px;">
+      <h2 style="color:#f0a500;">⛽ FuelLog</h2>
+      <h3 style="color:#1a1d2e;">Reset Your Password</h3>
+      <p style="color:#5a6080;line-height:1.6;">Click the button below to choose a new password. This link expires in <strong>1 hour</strong>.</p>
+      <a href="${resetUrl}" style="display:inline-block;margin:24px 0;padding:12px 28px;background:#f0a500;color:#000;font-weight:bold;text-decoration:none;border-radius:8px;font-size:16px;">🔑 Reset My Password</a>
+      <p style="color:#9ca3c0;font-size:12px;">If you did not request a password reset, you can safely ignore this email.</p>
+    </div>`,
+  });
 }
 
 
-// ============================================================
-//  POST /api/auth/signup
-//  Creates a new user and sends verification email
-// ============================================================
+// ── POST /api/auth/signup ─────────────────────────────────────
 router.post('/signup', async (req, res) => {
   const db = req.app.locals.db;
   const { email, password } = req.body;
 
-  // ── Validate input ────────────────────────────────────────
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required' });
-  }
-
-  if (password.length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters' });
-  }
-
-  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-  if (!emailRegex.test(email)) {
-    return res.status(400).json({ error: 'Please enter a valid email address' });
-  }
+  if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
+  if (password.length < 6)  return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Please enter a valid email address' });
 
   try {
-    // ── Check if email already exists ─────────────────────────
-    const existing = await db.query(
-      'SELECT id, status FROM users WHERE email = $1',
-      [email.toLowerCase()]
-    );
-
+    const existing = await db.query('SELECT id, status FROM users WHERE email = $1', [email.toLowerCase()]);
     if (existing.rows.length > 0) {
-      const user = existing.rows[0];
-      if (user.status === 'pending') {
-        return res.status(400).json({
-          error: 'This email is already registered but not verified. Please check your inbox or request a new verification email.',
-        });
-      }
+      await logAudit(req, { action: 'SIGNUP_FAILED', category: 'AUTH', status: 'FAILURE', userEmail: email.toLowerCase(), detail: 'Email already exists' });
+      if (existing.rows[0].status === 'pending')
+        return res.status(400).json({ error: 'This email is already registered but not verified. Please check your inbox.' });
       return res.status(400).json({ error: 'An account with this email already exists' });
     }
 
-    // ── Hash password ─────────────────────────────────────────
-    const saltRounds   = 10;
-    const passwordHash = await bcrypt.hash(password, saltRounds);
-
-    // ── Generate verification token ───────────────────────────
-    const verifyToken = uuidv4();
-
-    // ── Save user to database ─────────────────────────────────
+    const passwordHash = await bcrypt.hash(password, 10);
+    const verifyToken  = uuidv4();
     await db.query(
-      `INSERT INTO users (email, password_hash, status, verify_token, created_at)
-       VALUES ($1, $2, 'pending', $3, NOW())`,
+      `INSERT INTO users (email, password_hash, status, verify_token, created_at) VALUES ($1,$2,'pending',$3,NOW())`,
       [email.toLowerCase(), passwordHash, verifyToken]
     );
-
-    // ── Send verification email ───────────────────────────────
     await sendVerificationEmail(email.toLowerCase(), verifyToken);
 
-    res.status(201).json({
-      message: 'Account created! Please check your email to verify your account.',
-    });
+    await logAudit(req, { action: 'SIGNUP', category: 'AUTH', userEmail: email.toLowerCase(), detail: 'Account created, verification email sent' });
+    res.status(201).json({ message: 'Account created! Please check your email to verify your account.' });
 
   } catch (err) {
-     console.error('Signup error FULL:', err);
-    res.status(500).json({ 
-      error: 'Signup failed. Please try again.',
-      detail: err.message 
-    });
+    await logError(req, { type: 'AuthError', message: err.message, stack: err.stack, status: 500 });
+    res.status(500).json({ error: 'Signup failed. Please try again.' });
   }
 });
 
 
-// ============================================================
-//  GET /api/auth/verify?token=xxxxxx
-//  Verifies the user's email using the token from the email link
-// ============================================================
+// ── GET /api/auth/verify ──────────────────────────────────────
 router.get('/verify', async (req, res) => {
-  const db    = req.app.locals.db;
+  const db = req.app.locals.db;
   const { token } = req.query;
-
-  if (!token) {
-    return res.status(400).json({ error: 'Verification token is missing' });
-  }
+  if (!token) return res.status(400).json({ error: 'Verification token is missing' });
 
   try {
-    // ── Find user with this token ─────────────────────────────
-    const result = await db.query(
-      'SELECT id, email, status FROM users WHERE verify_token = $1',
-      [token]
-    );
-
+    const result = await db.query('SELECT id, email, status FROM users WHERE verify_token = $1', [token]);
     if (result.rows.length === 0) {
       return res.status(400).json({ error: 'Invalid or expired verification link' });
     }
 
     const user = result.rows[0];
+    if (user.status === 'verified') return res.status(200).json({ message: 'Email already verified. Please log in.' });
 
-    if (user.status === 'verified') {
-      return res.status(200).json({ message: 'Email already verified. Please log in.' });
-    }
-
-    // ── Mark user as verified ─────────────────────────────────
-    await db.query(
-      `UPDATE users 
-       SET status = 'verified', verify_token = NULL 
-       WHERE id = $1`,
-      [user.id]
-    );
-
-    res.status(200).json({
-      message: 'Email verified successfully! You can now log in.',
-    });
+    await db.query(`UPDATE users SET status='verified', verify_token=NULL WHERE id=$1`, [user.id]);
+    await logAudit(req, { action: 'EMAIL_VERIFIED', category: 'AUTH', userId: user.id, userEmail: user.email, detail: 'Email address verified successfully' });
+    res.status(200).json({ message: 'Email verified successfully! You can now log in.' });
 
   } catch (err) {
-    console.error('Verify error:', err.message);
+    await logError(req, { type: 'AuthError', message: err.message, stack: err.stack, status: 500 });
     res.status(500).json({ error: 'Verification failed. Please try again.' });
   }
 });
 
 
-// ============================================================
-//  POST /api/auth/login
-//  Validates email + password, returns JWT token
-// ============================================================
+// ── POST /api/auth/login ──────────────────────────────────────
 router.post('/login', async (req, res) => {
   const db = req.app.locals.db;
   const { email, password } = req.body;
-
-  // ── Validate input ────────────────────────────────────────
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Email and password are required' });
-  }
+  if (!email || !password) return res.status(400).json({ error: 'Email and password are required' });
 
   try {
-    // ── Find user by email ────────────────────────────────────
-    const result = await db.query(
-      'SELECT * FROM users WHERE email = $1',
-      [email.toLowerCase()]
-    );
-
+    const result = await db.query('SELECT * FROM users WHERE email = $1', [email.toLowerCase()]);
     if (result.rows.length === 0) {
+      await logAudit(req, { action: 'LOGIN_FAILED', category: 'AUTH', status: 'FAILURE', userEmail: email.toLowerCase(), detail: 'Email not found' });
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
     const user = result.rows[0];
-
-    // ── Check if email is verified ────────────────────────────
     if (user.status === 'pending') {
-      return res.status(401).json({
-        error: 'Please verify your email before logging in. Check your inbox.',
-      });
+      await logAudit(req, { action: 'LOGIN_FAILED', category: 'AUTH', status: 'FAILURE', userId: user.id, userEmail: user.email, detail: 'Account not verified' });
+      return res.status(401).json({ error: 'Please verify your email before logging in. Check your inbox.' });
     }
 
-    // ── Compare password ──────────────────────────────────────
     const passwordMatch = await bcrypt.compare(password, user.password_hash);
-
     if (!passwordMatch) {
+      await logAudit(req, { action: 'LOGIN_FAILED', category: 'AUTH', status: 'FAILURE', userId: user.id, userEmail: user.email, detail: 'Wrong password' });
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
-    // ── Update last login timestamp ───────────────────────────
-    await db.query(
-      'UPDATE users SET last_login = NOW() WHERE id = $1',
-      [user.id]
-    );
+    await db.query('UPDATE users SET last_login = NOW() WHERE id = $1', [user.id]);
+    const token = jwt.sign({ userId: user.id, email: user.email }, process.env.JWT_SECRET, { expiresIn: '7d' });
 
-    // ── Generate JWT token ────────────────────────────────────
-    const token = jwt.sign(
-      { userId: user.id, email: user.email },
-      process.env.JWT_SECRET,
-      { expiresIn: '7d' }
-    );
-
-    res.status(200).json({
-      message: 'Login successful',
-      token,
-      user: {
-        id:    user.id,
-        email: user.email,
-      },
-    });
+    await logAudit(req, { action: 'LOGIN_SUCCESS', category: 'AUTH', userId: user.id, userEmail: user.email, detail: 'User logged in successfully' });
+    res.status(200).json({ message: 'Login successful', token, user: { id: user.id, email: user.email } });
 
   } catch (err) {
-    console.error('Login error:', err.message);
+    await logError(req, { type: 'AuthError', message: err.message, stack: err.stack, status: 500 });
     res.status(500).json({ error: 'Login failed. Please try again.' });
   }
 });
 
 
-// ============================================================
-//  POST /api/auth/resend
-//  Resends the verification email
-// ============================================================
+// ── POST /api/auth/resend ─────────────────────────────────────
 router.post('/resend', async (req, res) => {
   const db = req.app.locals.db;
   const { email } = req.body;
-
-  if (!email) {
-    return res.status(400).json({ error: 'Email is required' });
-  }
+  if (!email) return res.status(400).json({ error: 'Email is required' });
 
   try {
-    const result = await db.query(
-      'SELECT id, status, verify_token FROM users WHERE email = $1',
-      [email.toLowerCase()]
-    );
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'No account found with this email' });
-    }
+    const result = await db.query('SELECT id, status FROM users WHERE email = $1', [email.toLowerCase()]);
+    if (result.rows.length === 0) return res.status(404).json({ error: 'No account found with this email' });
 
     const user = result.rows[0];
+    if (user.status === 'verified') return res.status(400).json({ error: 'This account is already verified. Please log in.' });
 
-    if (user.status === 'verified') {
-      return res.status(400).json({ error: 'This account is already verified. Please log in.' });
-    }
-
-    // ── Generate new token ────────────────────────────────────
     const newToken = uuidv4();
-
-    await db.query(
-      'UPDATE users SET verify_token = $1 WHERE id = $2',
-      [newToken, user.id]
-    );
-
+    await db.query('UPDATE users SET verify_token = $1 WHERE id = $2', [newToken, user.id]);
     await sendVerificationEmail(email.toLowerCase(), newToken);
 
+    await logAudit(req, { action: 'VERIFICATION_RESENT', category: 'AUTH', userId: user.id, userEmail: user.email, detail: 'Verification email resent' });
     res.status(200).json({ message: 'Verification email resent. Please check your inbox.' });
 
   } catch (err) {
-    console.error('Resend error:', err.message);
+    await logError(req, { type: 'AuthError', message: err.message, stack: err.stack, status: 500 });
     res.status(500).json({ error: 'Failed to resend email. Please try again.' });
   }
 });
 
 
-// ── Test route ───────────────────────────────────────────────
-router.get('/test', (req, res) => {
-  res.json({ message: 'Auth route working ✅' });
+// ── POST /api/auth/forgot-password ───────────────────────────
+router.post('/forgot-password', async (req, res) => {
+  const db = req.app.locals.db;
+  const { email } = req.body;
+  if (!email) return res.status(400).json({ error: 'Email is required' });
+
+  try {
+    const result = await db.query('SELECT id, status FROM users WHERE email = $1', [email.toLowerCase()]);
+    if (result.rows.length === 0) {
+      return res.status(200).json({ message: 'If an account with that email exists, a reset link has been sent.' });
+    }
+
+    const user         = result.rows[0];
+    const resetToken   = uuidv4();
+    const resetExpires = new Date(Date.now() + 60 * 60 * 1000);
+    await db.query('UPDATE users SET reset_token=$1, reset_token_expires=$2 WHERE id=$3', [resetToken, resetExpires, user.id]);
+    await sendPasswordResetEmail(email.toLowerCase(), resetToken);
+
+    await logAudit(req, { action: 'PASSWORD_RESET_REQUESTED', category: 'AUTH', userId: user.id, userEmail: user.email, detail: 'Password reset email sent' });
+    res.status(200).json({ message: 'If an account with that email exists, a reset link has been sent.' });
+
+  } catch (err) {
+    await logError(req, { type: 'AuthError', message: err.message, stack: err.stack, status: 500 });
+    res.status(500).json({ error: 'Failed to process request. Please try again.' });
+  }
 });
 
 
+// ── POST /api/auth/reset-password ────────────────────────────
+router.post('/reset-password', async (req, res) => {
+  const db = req.app.locals.db;
+  const { token, password } = req.body;
+
+  if (!token || !password)  return res.status(400).json({ error: 'Token and new password are required' });
+  if (password.length < 6)  return res.status(400).json({ error: 'Password must be at least 6 characters' });
+
+  try {
+    const result = await db.query(
+      `SELECT id, email FROM users WHERE reset_token=$1 AND reset_token_expires>NOW()`, [token]
+    );
+    if (result.rows.length === 0)
+      return res.status(400).json({ error: 'This reset link is invalid or has expired. Please request a new one.' });
+
+    const user         = result.rows[0];
+    const passwordHash = await bcrypt.hash(password, 10);
+    await db.query(
+      `UPDATE users SET password_hash=$1, reset_token=NULL, reset_token_expires=NULL WHERE id=$2`,
+      [passwordHash, user.id]
+    );
+
+    await logAudit(req, { action: 'PASSWORD_RESET_COMPLETED', category: 'AUTH', userId: user.id, userEmail: user.email, detail: 'Password reset successfully via email link' });
+    res.status(200).json({ message: 'Password reset successfully! You can now log in.' });
+
+  } catch (err) {
+    await logError(req, { type: 'AuthError', message: err.message, stack: err.stack, status: 500 });
+    res.status(500).json({ error: 'Failed to reset password. Please try again.' });
+  }
+});
+
+
+router.get('/test', (req, res) => res.json({ message: 'Auth route working ✅' }));
 module.exports = router;

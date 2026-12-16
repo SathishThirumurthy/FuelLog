@@ -5,6 +5,7 @@ export interface Car {
   sold?: string;
   note?: string;
   country: 'IN' | 'US';
+  fuel_type: 'gas' | 'electric';
   active?: boolean;
   reg?: string;
 }
@@ -42,21 +43,25 @@ export interface Units {
   currency: string;
   currencySymbol: string;
   distance: string;
+  distLabel: string;
+  distFull: string;
   fuel: string;
+  fuelLabel: string;
+  fuelFull: string;
+  energyLabel: string;    // 'Fuel' | 'Energy'
+  fillupWord: string;     // 'fill-ups' | 'charges'
+  stationWord: string;    // 'Fuel Station' | 'Charging Station'
   efficiency: string;
   effLabel: string;
-  distLabel: string;
-  fuelLabel: string;
-  distFull: string;
-  fuelFull: string;
   effFull: string;
+  effGood: number;
+  effAvg: number;
   costPerDist: string;
   placeholder_km: string;
   placeholder_fuel: string;
   placeholder_price: string;
   placeholder_svc_km: string;
-  effGood: number;
-  effAvg: number;
+  isElectric: boolean;
   fmt: (n: number | null | undefined, d?: number) => string;
   fmtCur: (n: number | null | undefined) => string;
 }

@@ -55,21 +55,22 @@ export default function Entries({ data, viewCar, onEdit, onDelete }: Props) {
   function handleYearChange(v: string)   { setYearFilter(v); setCurrentPage(1); }
 
   function exportCSV() {
-    const header = `Date,${u.distLabel},Fuel(${u.fuel}),Price/${u.fuel},Distance(${u.distance}),${u.effLabel},Amount,Place`;
+    const header = `Date,${u.distLabel},${u.energyLabel}(${u.fuel}),${u.currencySymbol}/${u.fuel},Distance(${u.distance}),${u.effLabel},Amount,Place`;
     const rows = allEntries.map(e =>
       [e.date, e.km, e.fuel, e.price, e.total_km, e.mileage, e.amount, `"${e.place || ''}"`].join(',')
     );
     const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `fuellog_${carId}_${new Date().toISOString().slice(0, 10)}.csv`;
+    const typeStr = u.isElectric ? 'energy' : 'fuel';
+    a.download = `fuellog_${carId}_${typeStr}_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
   }
 
   return (
     <div>
       <div className="section-title">
-        All Fuel Entries
+        All {u.energyLabel} Entries
         <div className="table-controls">
           <input
             className="search-box"
@@ -93,7 +94,7 @@ export default function Entries({ data, viewCar, onEdit, onDelete }: Props) {
             <tr>
               <th>Date</th>
               <th>{u.distLabel}</th>
-              <th>Fuel ({u.fuel})</th>
+              <th>{u.energyLabel} ({u.fuel})</th>
               <th>{u.currencySymbol}/{u.fuel}</th>
               <th>Distance</th>
               <th>{u.effLabel}</th>

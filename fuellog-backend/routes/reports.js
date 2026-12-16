@@ -5,6 +5,7 @@
 // ============================================================
 
 const express = require('express');
+const { logError } = require('../middleware/errorLogger');
 const router  = express.Router();
 
 
@@ -100,8 +101,8 @@ router.get('/summary/:carId', async (req, res) => {
     });
 
   } catch (err) {
-    console.error('Summary error:', err.message);
-    res.status(500).json({ error: 'Failed to fetch summary' });
+    await logError(req, { type: 'DBError', message: err.message, stack: err.stack, status: 500 });
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 
@@ -185,8 +186,8 @@ router.get('/yearly/:carId', async (req, res) => {
     res.json(combined);
 
   } catch (err) {
-    console.error('Yearly report error:', err.message);
-    res.status(500).json({ error: 'Failed to fetch yearly report' });
+    await logError(req, { type: 'DBError', message: err.message, stack: err.stack, status: 500 });
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 
@@ -228,8 +229,8 @@ router.get('/monthly/:carId', async (req, res) => {
     res.json(result.rows);
 
   } catch (err) {
-    console.error('Monthly report error:', err.message);
-    res.status(500).json({ error: 'Failed to fetch monthly report' });
+    await logError(req, { type: 'DBError', message: err.message, stack: err.stack, status: 500 });
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 
@@ -272,8 +273,8 @@ router.get('/stations/:carId', async (req, res) => {
     res.json(result.rows);
 
   } catch (err) {
-    console.error('Stations report error:', err.message);
-    res.status(500).json({ error: 'Failed to fetch stations report' });
+    await logError(req, { type: 'DBError', message: err.message, stack: err.stack, status: 500 });
+    res.status(500).json({ error: 'Something went wrong. Please try again.' });
   }
 });
 

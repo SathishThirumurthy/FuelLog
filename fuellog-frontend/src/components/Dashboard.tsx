@@ -122,14 +122,14 @@ export default function Dashboard({ data, viewCar, theme }: Props) {
           <div className="stat-sub">{u.distFull}</div>
         </div>
         <div className="stat-card">
-          <div className="stat-label">Total Fuel</div>
+          <div className="stat-label">Total {u.energyLabel}</div>
           <div className="stat-value">{u.fmt(totalFuel, 0)} {u.fuel}</div>
-          <div className="stat-sub">{entries.length} fill-ups</div>
+          <div className="stat-sub">{entries.length} {u.fillupWord}</div>
         </div>
         <div className="stat-card">
-          <div className="stat-label">Fuel Spend</div>
+          <div className="stat-label">{u.energyLabel} Spend</div>
           <div className="stat-value" style={{ fontSize: '1.25rem' }}>{u.fmtCur(totalSpend)}</div>
-          <div className="stat-sub">total on fuel</div>
+          <div className="stat-sub">total on {u.energyLabel.toLowerCase()}</div>
         </div>
         <div className="stat-card green">
           <div className="stat-label">{u.effLabel}</div>
@@ -166,7 +166,7 @@ export default function Dashboard({ data, viewCar, theme }: Props) {
       <div className="chart-grid">
         <div className="chart-card full">
           <div className="chart-title">
-            Monthly Fuel Spend <span>{u.currencySymbol} per month</span>
+            Monthly {u.energyLabel} Spend <span>{u.currencySymbol} per month</span>
           </div>
           <div className="chart-wrap">
             <Bar
@@ -210,7 +210,7 @@ export default function Dashboard({ data, viewCar, theme }: Props) {
 
         <div className="chart-card">
           <div className="chart-title">
-            Fuel Price History <span>{u.currencySymbol}/{u.fuel} over time</span>
+            {u.energyLabel} Price History <span>{u.currencySymbol}/{u.fuel} over time</span>
           </div>
           <div className="chart-wrap">
             <Line

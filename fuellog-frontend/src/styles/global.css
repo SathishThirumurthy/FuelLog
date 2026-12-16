@@ -331,8 +331,10 @@ main { padding: 20px 24px; max-width: 1400px; margin: 0 auto; }
 .badge-sold   { background: rgba(239,68,68,.15); color: var(--red); }
 .badge-active { background: rgba(34,197,94,.15); color: var(--green); }
 .badge-current { background: rgba(240,165,0,.15); color: var(--accent); }
-.badge-in { background: rgba(255,153,0,.15); color: #ff9900; }
-.badge-us { background: rgba(59,130,246,.15); color: var(--blue); }
+.badge-in  { background: rgba(255,153,0,.15);  color: #ff9900; }
+.badge-us  { background: rgba(59,130,246,.15); color: var(--blue); }
+.badge-ev  { background: rgba(34,197,94,.15);  color: var(--green); }
+.badge-gas { background: rgba(251,146,60,.15); color: #fb923c; }
 .empty-state { text-align: center; padding: 36px 20px; color: var(--text2); font-size: .86rem; }
 .empty-state .emoji { font-size: 2rem; margin-bottom: 8px; }
 .car-card {

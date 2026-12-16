@@ -98,6 +98,25 @@ export default function Service({
 
   useEffect(() => { resetForm(); }, [carId]);
 
+  function exportCSV() {
+    const carName = viewCar?.name || carId;
+    const header  = `Date,${u.distLabel},Amount(${u.currencySymbol}),Remarks`;
+    const rows    = entries.map(s =>
+      [
+        s.date || '',
+        s.km   != null ? s.km : '',
+        s.amount != null ? s.amount : '',
+        `"${(s.remarks || '').replace(/"/g, '""')}"`,
+      ].join(',')
+    );
+    const blob = new Blob([[header, ...rows].join('\n')], { type: 'text/csv' });
+    const a    = document.createElement('a');
+    a.href     = URL.createObjectURL(blob);
+    a.download = `fuellog_${carName.replace(/\s+/g, '_')}_service_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
   return (
     <div style={{
       display:             'grid',
@@ -172,7 +191,17 @@ export default function Service({
 
       {/* ── Table ────────────────────────────────────────── */}
       <div>
-        <div className="section-title">Service History</div>
+        <div className="section-title">
+          Service History
+          <button
+            className="btn-secondary"
+            onClick={exportCSV}
+            disabled={entries.length === 0}
+            style={{ padding: '5px 11px', fontSize: '.79rem', marginLeft: 'auto' }}
+          >
+            ⬇ CSV
+          </button>
+        </div>
         <div className="table-wrap">
           <table className="data-table">
             <thead>

@@ -118,7 +118,7 @@ export default function Reports({ data, viewCar, theme }: Props) {
 
       {/* Spend by year */}
       <div className="report-card">
-        <div className="report-title">Fuel Spend by Year</div>
+        <div className="report-title">{u.energyLabel} Spend by Year</div>
         <div className="year-list">
           {years.map(y => (
             <div key={y} className="year-item">
@@ -143,7 +143,7 @@ export default function Reports({ data, viewCar, theme }: Props) {
             <thead>
               <tr>
                 <th>Year</th><th>Entries</th><th>{u.distLabel}</th>
-                <th>Fuel ({u.fuel})</th><th>Fuel Spend</th><th>Svc Spend</th>
+                <th>{u.energyLabel} ({u.fuel})</th><th>{u.energyLabel} Spend</th><th>Svc Spend</th>
                 <th>Total</th><th>{u.effLabel}</th><th>{u.currencySymbol}/{u.fuel}</th>
               </tr>
             </thead>
@@ -180,15 +180,15 @@ export default function Reports({ data, viewCar, theme }: Props) {
 
       {/* Top stations */}
       <div className="report-card">
-        <div className="report-title">Top Fuel Stations</div>
+        <div className="report-title">Top {u.stationWord}s</div>
         <div className="top-places">
           {topPlaces.length === 0
             ? <div className="empty-state">No place data yet</div>
             : topPlaces.map(([name, count]) => (
               <div key={name} className="place-row">
-                <span>⛽ {name}</span>
+                <span>{u.isElectric ? '⚡' : '⛽'} {name}</span>
                 <span style={{ fontFamily: 'DM Mono,monospace', color: 'var(--text2)', fontSize: '.76rem' }}>
-                  {count} fill-ups
+                  {count} {u.fillupWord}
                 </span>
               </div>
             ))

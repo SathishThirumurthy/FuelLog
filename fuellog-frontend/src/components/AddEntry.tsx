@@ -1,6 +1,5 @@
 // ============================================================
 //  FuelLog Frontend — src/components/AddEntry.tsx
-//  Updated to save fuel entries to API
 // ============================================================
 
 import { useState, useEffect, useMemo } from 'react';
@@ -21,7 +20,7 @@ export default function AddEntry({
   data, activeCar, editingId, onSaved, onClearEdit, onToast,
 }: Props) {
   const today = new Date().toISOString().slice(0, 10);
-  const u     = getUnits(activeCar ?? undefined);
+  const u     = getUnits(activeCar ?? undefined);   // ← adapts to gas/electric/country
 
   const [date,   setDate]   = useState(today);
   const [km,     setKm]     = useState('');
@@ -38,7 +37,7 @@ export default function AddEntry({
     for (const cid of Object.keys(data.entries)) {
       const e = data.entries[cid].find(x => x.id === editingId);
       if (e) {
-        setDate(e.date   || '');
+        setDate(e.date || '');
         setKm(String(e.km    || ''));
         setFuel(String(e.fuel  || ''));
         setPrice(String(e.price || ''));
@@ -51,11 +50,7 @@ export default function AddEntry({
 
   const places = useMemo(() => {
     const carId = activeCar?.id ?? '';
-    return [
-      ...new Set(
-        (data.entries[carId] || []).map(e => e.place).filter(Boolean)
-      ),
-    ].sort();
+    return [...new Set((data.entries[carId] || []).map(e => e.place).filter(Boolean))].sort();
   }, [data, activeCar]);
 
   function getValidEntries(carId: string) {
@@ -87,32 +82,23 @@ export default function AddEntry({
 
   async function handleSave() {
     if (!date || !km || !fuel) {
-      onToast('⚠ Date, odometer and fuel are required', true);
+      onToast(`⚠ Date, odometer and ${u.isElectric ? 'energy (kWh)' : 'fuel'} are required`, true);
       return;
     }
     if (!activeCar) {
       onToast('⚠ No active car. Set one in the Cars tab.', true);
       return;
     }
-
     const total_km = (prevKm && kmNum > prevKm) ? kmNum - prevKm : null;
-    const mileage  = (total_km && fuelNum && fuelNum > 0)
-      ? +(total_km / fuelNum).toFixed(2) : null;
+    const mileage  = (total_km && fuelNum && fuelNum > 0) ? +(total_km / fuelNum).toFixed(2) : null;
     const amt      = fuelNum && priceNum ? +(fuelNum * priceNum).toFixed(2) : null;
 
     setSaving(true);
     try {
       if (editingId) {
-        await fuelAPI.update(editingId, {
-          date, km: kmNum, fuel: fuelNum,
-          price: priceNum || 0, total_km, mileage, amount: amt, place,
-        });
+        await fuelAPI.update(editingId, { date, km: kmNum, fuel: fuelNum, price: priceNum || 0, total_km, mileage, amount: amt, place });
       } else {
-        await fuelAPI.add({
-          car_id: activeCar.id, date,
-          km: kmNum, fuel: fuelNum, price: priceNum || 0,
-          total_km, mileage, amount: amt, place,
-        });
+        await fuelAPI.add({ car_id: activeCar.id, date, km: kmNum, fuel: fuelNum, price: priceNum || 0, total_km, mileage, amount: amt, place });
       }
       setDate(today); setKm(''); setFuel(''); setPrice(''); setPlace('');
       onClearEdit();
@@ -124,20 +110,17 @@ export default function AddEntry({
     }
   }
 
-  function handleReset() {
-    setDate(today); setKm(''); setFuel(''); setPrice(''); setPlace('');
-    onClearEdit();
-  }
-
   return (
     <div className="form-card">
       <div className="form-title">
-        {editingId ? '✏ Edit Entry' : '➕ Add Fuel Entry'}
+        {editingId
+          ? `✏ Edit ${u.isElectric ? 'Charge' : 'Fuel'} Entry`
+          : `➕ Add ${u.isElectric ? 'Charge' : 'Fuel'} Entry`}
       </div>
 
       <div className="entry-note">
         {activeCar
-          ? `⚡ Saving to: ${activeCar.name} ${activeCar.country === 'US' ? '🇺🇸' : '🇮🇳'} — Change active car in the Cars tab`
+          ? `${u.isElectric ? '⚡' : '⛽'} Saving to: ${activeCar.name} ${activeCar.country === 'US' ? '🇺🇸' : '🇮🇳'} — Switch car in the top dropdown`
           : '⚠ No active car. Go to Cars tab to set one.'
         }
       </div>
@@ -145,8 +128,7 @@ export default function AddEntry({
       <div className="form-grid">
         <div className="form-group">
           <label>Date</label>
-          <input type="date" value={date}
-            onChange={e => setDate(e.target.value)} disabled={saving} />
+          <input type="date" value={date} onChange={e => setDate(e.target.value)} disabled={saving} />
         </div>
         <div className="form-group">
           <label>Odometer ({u.distance})</label>
@@ -154,17 +136,19 @@ export default function AddEntry({
             value={km} onChange={e => setKm(e.target.value)} disabled={saving} />
         </div>
         <div className="form-group">
-          <label>Fuel ({u.fuel})</label>
+          <label>{u.isElectric ? 'Energy' : 'Fuel'} ({u.fuel})</label>
           <input type="number" placeholder={u.placeholder_fuel} step="0.01"
             value={fuel} onChange={e => setFuel(e.target.value)} disabled={saving} />
         </div>
         <div className="form-group">
-          <label>Price/{u.fuel} ({u.currencySymbol})</label>
+          <label>
+            {u.isElectric ? 'Unit Charge' : 'Price'} ({u.currencySymbol}/{u.fuel})
+          </label>
           <input type="number" placeholder={u.placeholder_price} step="0.01"
             value={price} onChange={e => setPrice(e.target.value)} disabled={saving} />
         </div>
         <div className="form-group full">
-          <label>Fuel Station / Place</label>
+          <label>{u.stationWord} / Place</label>
           <input type="text" list="placeList"
             value={place} onChange={e => setPlace(e.target.value)} disabled={saving} />
           <datalist id="placeList">
@@ -193,7 +177,9 @@ export default function AddEntry({
           disabled={saving} style={{ opacity: saving ? 0.7 : 1 }}>
           {saving ? 'Saving...' : 'Save Entry'}
         </button>
-        <button className="btn-secondary" onClick={handleReset} disabled={saving}>
+        <button className="btn-secondary"
+          onClick={() => { setDate(today); setKm(''); setFuel(''); setPrice(''); setPlace(''); onClearEdit(); }}
+          disabled={saving}>
           Clear
         </button>
       </div>

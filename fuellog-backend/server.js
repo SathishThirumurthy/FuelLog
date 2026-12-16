@@ -1,17 +1,16 @@
 // ============================================================
 //  FuelLog Backend — server.js
-//  Main Express application entry point
 // ============================================================
 
 const express    = require('express');
 const cors       = require('cors');
 const dotenv     = require('dotenv');
+const helmet     = require('helmet');
+const rateLimit  = require('express-rate-limit');
 const { Pool }   = require('pg');
 
-// ── Load environment variables ───────────────────────────────
 dotenv.config();
 
-// ── Create Express app ───────────────────────────────────────
 const app  = express();
 const PORT = process.env.PORT || 3001;
 
@@ -22,9 +21,10 @@ const pool = new Pool({
   database: process.env.DB_NAME,
   user:     process.env.DB_USER,
   password: process.env.DB_PASSWORD,
+  max:      10,
+  idleTimeoutMillis: 30000,
 });
 
-// Test DB connection on startup
 pool.connect((err, client, release) => {
   if (err) {
     console.error('❌ Database connection failed:', err.message);
@@ -34,64 +34,117 @@ pool.connect((err, client, release) => {
   }
 });
 
-// ── Make pool available to all routes ───────────────────────
 app.locals.db = pool;
 
-// ── Middleware ───────────────────────────────────────────────
+// ── Security: Helmet ─────────────────────────────────────────
+app.use(helmet());
+
+// ── Security: CORS ───────────────────────────────────────────
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+  origin:      process.env.FRONTEND_URL || 'http://localhost:5173',
   credentials: true,
 }));
-app.use(express.json());
+
+// ── Security: Body size limit ─────────────────────────────────
+app.use(express.json({ limit: '10kb' }));
+
+// ── Trust proxy (for correct IP behind Railway/Render/nginx) ─
+app.set('trust proxy', 1);
+
+// ── Security: Rate limiting ───────────────────────────────────
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 20,
+  message: { error: 'Too many attempts. Please try again in 15 minutes.' },
+  standardHeaders: true, legacyHeaders: false,
+});
+
+const adminLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, max: 10,
+  message: { error: 'Too many admin login attempts. Please try again in 15 minutes.' },
+  standardHeaders: true, legacyHeaders: false,
+});
+
+const apiLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 200,
+  message: { error: 'Too many requests. Please slow down.' },
+  standardHeaders: true, legacyHeaders: false,
+});
+
+// Client error reports — limited to prevent abuse
+const clientErrorLimiter = rateLimit({
+  windowMs: 60 * 1000, max: 30,
+  message: { error: 'Too many error reports.' },
+  standardHeaders: true, legacyHeaders: false,
+});
+
+app.use('/api/', apiLimiter);
+app.use('/api/auth/login',           authLimiter);
+app.use('/api/auth/signup',          authLimiter);
+app.use('/api/auth/forgot-password', authLimiter);
+app.use('/api/auth/reset-password',  authLimiter);
+app.use('/api/admin/login',          adminLoginLimiter);
+app.use('/api/errors/client',        clientErrorLimiter);
 
 // ── Routes ───────────────────────────────────────────────────
-const authMiddleware = require('./middleware/auth');
-const authRoutes     = require('./routes/auth');
-const carsRoutes     = require('./routes/cars');
-const fuelRoutes     = require('./routes/fuel');
-const serviceRoutes  = require('./routes/service');
-const reportsRoutes  = require('./routes/reports');
+const authMiddleware  = require('./middleware/auth');
+const adminMiddleware = require('./middleware/adminAuth');
+const { logError }    = require('./middleware/errorLogger');
 
-// Public routes — no token required
-app.use('/api/auth', authRoutes);
+const authRoutes      = require('./routes/auth');
+const carsRoutes      = require('./routes/cars');
+const fuelRoutes      = require('./routes/fuel');
+const serviceRoutes   = require('./routes/service');
+const reportsRoutes   = require('./routes/reports');
+const adminRoutes     = require('./routes/admin');
+const errorRoutes     = require('./routes/errors');
 
-// Protected routes — token required for all below
+// Public routes
+app.use('/api/auth',   authRoutes);
+app.use('/api/errors', errorRoutes);   // client error reporting (public)
+
+// Admin routes — login is public, all others require adminAuth
+app.use('/api/admin', (req, res, next) => {
+  if (req.method === 'POST' && req.path === '/login') return next();
+  return adminMiddleware(req, res, next);
+}, adminRoutes);
+
+// Protected routes
 app.use('/api/cars',    authMiddleware, carsRoutes);
 app.use('/api/fuel',    authMiddleware, fuelRoutes);
 app.use('/api/service', authMiddleware, serviceRoutes);
 app.use('/api/reports', authMiddleware, reportsRoutes);
 
-// ── Health check endpoint ────────────────────────────────────
+// ── Health check ─────────────────────────────────────────────
 app.get('/api/health', async (req, res) => {
   try {
     await pool.query('SELECT NOW()');
     res.json({
-      status:   'ok',
-      message:  '✅ FuelLog API is running',
-      database: 'connected',
-      time:     new Date().toISOString(),
+      status: 'ok', message: '✅ FuelLog API is running',
+      database: 'connected', time: new Date().toISOString(),
     });
   } catch (err) {
-    res.status(500).json({
-      status:   'error',
-      message:  '❌ Database not connected',
-      error:    err.message,
-    });
+    res.status(500).json({ status: 'error', message: '❌ Database not connected' });
   }
 });
 
 // ── 404 Handler ──────────────────────────────────────────────
 app.use((req, res) => {
-  res.status(404).json({ error: `Route ${req.method} ${req.path} not found` });
+  res.status(404).json({ error: 'Not found' });
 });
 
 // ── Global Error Handler ─────────────────────────────────────
-app.use((err, req, res, next) => {
-  console.error('Server error:', err.message);
-  res.status(500).json({ error: 'Internal server error' });
+// Logs to DB, never exposes internals to client
+app.use(async (err, req, res, next) => {
+  await logError(req, {
+    type:    err.name || 'UnhandledError',
+    message: err.message,
+    stack:   err.stack,
+    status:  err.status || 500,
+  });
+  res.status(err.status || 500).json({ error: 'Something went wrong. Please try again.' });
 });
 
-// ── Start server ─────────────────────────────────────────────
+// ── Start ─────────────────────────────────────────────────────
 app.listen(PORT, () => {
   console.log(`🚀 FuelLog API running on http://localhost:${PORT}`);
   console.log(`📋 Health check: http://localhost:${PORT}/api/health`);
