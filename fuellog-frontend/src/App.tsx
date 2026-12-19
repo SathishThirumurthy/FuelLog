@@ -22,6 +22,7 @@ import AddEntry        from './components/AddEntry';
 import Service         from './components/Service';
 import Reports         from './components/Reports';
 import Cars            from './components/Cars';
+import { API_BASE } from './config';
 
 type AuthScreen = 'login' | 'signup' | 'verify' | 'forgot';
 const EMPTY_DATA: FuelLogData = { cars: [], entries: {}, service: {} };
@@ -68,7 +69,7 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     const token  = params.get('token');
     if (token) {
-      fetch(`http://localhost:3001/api/auth/verify?token=${token}`)
+      fetch(`${API_BASE}/auth/verify?token=${token}`)
         .then(res => res.json())
         .then(data => {
           window.history.replaceState({}, document.title, '/');
@@ -143,7 +144,7 @@ export default function App() {
         id:        c.id,
         name:      c.name,
         country:   c.country,
-        fuel_type: c.fuel_type === 'electric' ? 'electric' : 'gas',
+        fuel_type: (c.fuel_type === 'electric' ? 'electric' : 'gas') as 'gas' | 'electric',
         purchased: c.purchased ? new Date(c.purchased).toISOString().slice(0, 10) : undefined,
         sold:      c.sold      ? new Date(c.sold).toISOString().slice(0, 10)      : undefined,
         note:      c.note  || '',

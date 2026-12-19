@@ -62,7 +62,7 @@ export default function Dashboard({ data, viewCar, theme }: Props) {
       legend: { display: false },
       tooltip: {
         callbacks: {
-          label: (ctx) => {
+          label: (ctx: any) => {
             const v = ctx.raw as number;
             if (type === 'cur')   return ' ' + u.currencySymbol + v;
             if (type === 'eff')   return ' ' + v + ' ' + u.efficiency;

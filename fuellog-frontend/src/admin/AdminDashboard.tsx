@@ -4,6 +4,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import * as XLSX from 'xlsx';
+import { API_BASE } from '../config';
 
 // ── Types ─────────────────────────────────────────────────────
 
@@ -46,7 +47,7 @@ type Modal =
 
 type Tab = 'users' | 'errors' | 'audit';
 
-const API = 'http://localhost:3001/api/admin';
+const API = `${API_BASE}/admin`;
 
 // ── Shared toast hook ─────────────────────────────────────────
 function useToast() {

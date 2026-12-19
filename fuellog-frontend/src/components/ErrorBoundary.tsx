@@ -5,6 +5,7 @@
 // ============================================================
 
 import React from 'react';
+import { API_BASE } from '../config';
 
 interface Props   { children: React.ReactNode; }
 interface State   { hasError: boolean; errorId: string | null; }
@@ -36,7 +37,7 @@ export default class ErrorBoundary extends React.Component<Props, State> {
 
     // Send the crash report to the backend
     try {
-      await fetch('http://localhost:3001/api/errors/client', {
+      await fetch(`${API_BASE}/errors/client`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

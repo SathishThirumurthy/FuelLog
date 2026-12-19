@@ -1,10 +1,10 @@
+import { API_BASE } from '../config';
 // ============================================================
 //  FuelLog Frontend — src/utils/api.ts
 //  Central API helper — all backend calls go through here
 //  Automatically attaches JWT token to every request
 // ============================================================
 
-const API_BASE = 'http://localhost:3001/api';
 
 // ── Get JWT token from localStorage ─────────────────────────
 function getToken(): string | null {
@@ -85,6 +85,7 @@ export const carsAPI = {
     id:        string;
     name:      string;
     country:   string;
+    fuel_type?: 'gas' | 'electric';
     purchased?: string;
     reg?:       string;
     note?:      string;

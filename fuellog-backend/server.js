@@ -6,7 +6,7 @@ const express    = require('express');
 const cors       = require('cors');
 const dotenv     = require('dotenv');
 const helmet     = require('helmet');
-const rateLimit  = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { Pool }   = require('pg');
 
 dotenv.config();
@@ -15,15 +15,31 @@ const app  = express();
 const PORT = process.env.PORT || 3001;
 
 // ── PostgreSQL connection pool ───────────────────────────────
-const pool = new Pool({
-  host:     process.env.DB_HOST,
-  port:     process.env.DB_PORT,
-  database: process.env.DB_NAME,
-  user:     process.env.DB_USER,
-  password: process.env.DB_PASSWORD,
-  max:      10,
-  idleTimeoutMillis: 30000,
-});
+// Hosted (Render + Supabase): set DATABASE_URL. Local dev: DB_* variables.
+// Note: do not put ?sslmode=... in DATABASE_URL — SSL is configured below.
+let pool;
+if (process.env.DATABASE_URL) {
+  const connectionString = process.env.DATABASE_URL
+    .replace(/([?&])sslmode=[^&]*&?/, '$1')
+    .replace(/[?&]$/, '');
+  pool = new Pool({
+    connectionString,
+    ssl: { rejectUnauthorized: false },
+    max: 5,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+  });
+} else {
+  pool = new Pool({
+    host:     process.env.DB_HOST,
+    port:     process.env.DB_PORT,
+    database: process.env.DB_NAME,
+    user:     process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    max:      10,
+    idleTimeoutMillis: 30000,
+  });
+}
 
 pool.connect((err, client, release) => {
   if (err) {
@@ -41,7 +57,7 @@ app.use(helmet());
 
 // ── Security: CORS ───────────────────────────────────────────
 app.use(cors({
-  origin:      process.env.FRONTEND_URL || 'http://localhost:5173',
+  origin:      (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, ''),
   credentials: true,
 }));
 

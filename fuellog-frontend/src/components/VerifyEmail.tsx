@@ -5,6 +5,7 @@
 // ============================================================
 
 import { useState } from 'react';
+import { API_BASE } from '../config';
 
 interface Props {
   email:          string;
@@ -23,7 +24,7 @@ export default function VerifyEmail({ email, onBackToLogin }: Props) {
     setResendError('');
 
     try {
-      const response = await fetch('http://localhost:3001/api/auth/resend', {
+      const response = await fetch(`${API_BASE}/auth/resend`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ email }),

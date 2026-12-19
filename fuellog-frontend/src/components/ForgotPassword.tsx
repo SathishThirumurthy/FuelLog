@@ -3,6 +3,7 @@
 // ============================================================
 
 import { useState } from 'react';
+import { API_BASE } from '../config';
 
 interface Props {
   onBack: () => void;
@@ -22,7 +23,7 @@ export default function ForgotPassword({ onBack }: Props) {
     setLoading(true);
     setError('');
     try {
-      const res = await fetch('http://localhost:3001/api/auth/forgot-password', {
+      const res = await fetch(`${API_BASE}/auth/forgot-password`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ email: email.trim().toLowerCase() }),

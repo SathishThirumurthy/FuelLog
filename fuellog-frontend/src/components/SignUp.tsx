@@ -4,6 +4,7 @@
 // ============================================================
 
 import { useState, useRef, useEffect } from 'react';
+import { API_BASE } from '../config';
 
 interface Props {
   onSignUpSuccess: (email: string) => void;
@@ -73,7 +74,7 @@ export default function SignUp({ onSignUpSuccess, onBackToLogin }: Props) {
 
     try {
       // ── Call the API ─────────────────────────────────────────
-      const response = await fetch('http://localhost:3001/api/auth/signup', {
+      const response = await fetch(`${API_BASE}/auth/signup`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({

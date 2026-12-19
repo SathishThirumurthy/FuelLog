@@ -3,6 +3,7 @@
 // ============================================================
 
 import { useState, useRef, useEffect } from 'react';
+import { API_BASE } from '../config';
 
 interface Props {
   onLogin:        (token: string, email: string) => void;
@@ -34,7 +35,7 @@ export default function Login({ onLogin, onSignUp, onForgotPassword }: Props) {
     setLoading(true);
     setError('');
     try {
-      const response = await fetch('http://localhost:3001/api/auth/login', {
+      const response = await fetch(`${API_BASE}/auth/login`, {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ email: email.trim().toLowerCase(), password }),

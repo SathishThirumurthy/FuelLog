@@ -6,22 +6,38 @@ const express        = require('express');
 const router         = express.Router();
 const bcrypt         = require('bcrypt');
 const jwt            = require('jsonwebtoken');
-const nodemailer     = require('nodemailer');
 const { v4: uuidv4 } = require('uuid');
 const { logError }   = require('../middleware/errorLogger');
 const { logAudit }   = require('../middleware/auditLogger');
 
 
-// ── Gmail Transporter ────────────────────────────────────────
-const transporter = nodemailer.createTransport({
-  service: 'gmail',
-  auth: { user: process.env.GMAIL_USER, pass: process.env.GMAIL_APP_PASSWORD },
-});
+// ── Email via Brevo HTTP API ─────────────────────────────────
+// Free hosts (e.g. Render) block SMTP ports, so we send over HTTPS instead.
+// Env vars: BREVO_API_KEY, MAIL_FROM (a sender address verified in Brevo)
+async function sendMail({ to, subject, html }) {
+  const apiKey = process.env.BREVO_API_KEY;
+  const from   = process.env.MAIL_FROM;
+  if (!apiKey || !from) throw new Error('Email not configured: set BREVO_API_KEY and MAIL_FROM');
+
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: { 'api-key': apiKey, 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify({
+      sender: { name: 'FuelLog', email: from },
+      to: [{ email: to }],
+      subject,
+      htmlContent: html,
+    }),
+  });
+  if (!res.ok) {
+    const detail = await res.text().catch(() => '');
+    throw new Error(`Brevo API error ${res.status}: ${detail.slice(0, 300)}`);
+  }
+}
 
 async function sendVerificationEmail(email, token) {
   const verifyUrl = `${process.env.FRONTEND_URL}/verify?token=${token}`;
-  await transporter.sendMail({
-    from: `"FuelLog" <${process.env.GMAIL_USER}>`,
+  await sendMail({
     to: email,
     subject: 'FuelLog — Verify Your Email Address',
     html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px;background:#f9f9f9;border-radius:12px;">
@@ -36,8 +52,7 @@ async function sendVerificationEmail(email, token) {
 
 async function sendPasswordResetEmail(email, token) {
   const resetUrl = `${process.env.FRONTEND_URL}/?reset=${token}`;
-  await transporter.sendMail({
-    from: `"FuelLog" <${process.env.GMAIL_USER}>`,
+  await sendMail({
     to: email,
     subject: 'FuelLog — Reset Your Password',
     html: `<div style="font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:32px;background:#f9f9f9;border-radius:12px;">
